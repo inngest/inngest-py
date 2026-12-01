@@ -1,12 +1,64 @@
+import asyncio
+import datetime
 import os
 import unittest
+from unittest import mock
 
+import httpx
 import pytest
 
+import inngest
 from inngest._internal import client_lib, const, errors, server_lib
 
 
 class Test(unittest.TestCase):
+    def test_score_uses_configured_request_timeout(self) -> None:
+        cases: list[tuple[int | datetime.timedelta | None, float]] = [
+            (1500, 1.5),
+            (datetime.timedelta(milliseconds=2250), 2.25),
+            (0, 0.0),
+            (None, 30.0),
+        ]
+        for is_sync in (True, False):
+            for timeout, seconds in cases:
+                with self.subTest(is_sync=is_sync, timeout=timeout):
+                    client = inngest.Inngest(
+                        app_id="test", request_timeout=timeout
+                    )
+                    with (
+                        mock.patch.object(
+                            httpx.Client,
+                            "send",
+                            return_value=httpx.Response(204),
+                        ) as send_sync,
+                        mock.patch.object(
+                            httpx.AsyncClient,
+                            "send",
+                            return_value=httpx.Response(204),
+                        ) as send_async,
+                    ):
+                        if is_sync:
+                            client.score_sync(
+                                run_id="run", name="quality", value=1
+                            )
+                        else:
+                            asyncio.run(
+                                client.score(
+                                    run_id="run", name="quality", value=1
+                                )
+                            )
+
+                    send = send_sync if is_sync else send_async
+                    send.assert_called_once()
+                    assert send.call_args is not None
+                    request = send.call_args.args[0]
+                    assert request.extensions["timeout"] == {
+                        "connect": seconds,
+                        "read": seconds,
+                        "write": seconds,
+                        "pool": seconds,
+                    }
+
     def test_no_env_vars(self) -> None:
         client = client_lib.Inngest(app_id="test")
         assert client._mode is server_lib.ServerKind.CLOUD
