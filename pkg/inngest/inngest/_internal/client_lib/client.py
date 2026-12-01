@@ -185,6 +185,7 @@ class Inngest:
         self._sandboxes_sync = None
         self._http_client = net.AuthenticatedHTTPClient(
             env=self._env,
+            request_timeout=request_timeout,
             signing_key=self._signing_key,
             signing_key_fallback=self._signing_key_fallback,
         )
