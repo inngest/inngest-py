@@ -1,5 +1,7 @@
 import datetime
 
+import pytest
+
 from .registration import (
     Batch,
     Cancel,
@@ -17,6 +19,23 @@ from .registration import (
     TriggerCron,
     TriggerEvent,
 )
+
+
+@pytest.mark.parametrize(
+    "timeout",
+    [
+        datetime.timedelta(seconds=1, microseconds=1),
+        datetime.timedelta(seconds=60, microseconds=999),
+        datetime.timedelta(seconds=1, milliseconds=1),
+        1001,
+    ],
+)
+def test_batch_timeout_requires_whole_seconds(
+    timeout: int | datetime.timedelta,
+) -> None:
+    result = Batch(max_size=10, timeout=timeout).to_dict()
+    assert isinstance(result, Exception)
+    assert "duration must be a whole number of seconds" in str(result)
 
 
 def test_serialization() -> None:
