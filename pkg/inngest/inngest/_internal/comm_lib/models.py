@@ -85,7 +85,7 @@ class CommResponse:
     def create_streaming(
         cls,
         logger: types.Logger,
-        call_res_task: asyncio.Task[execution_lib.CallResult],
+        call_res_task: asyncio.Future[execution_lib.CallResult],
         env: str | None,
         framework: server_lib.Framework,
         server_kind: server_lib.ServerKind | None,

@@ -75,9 +75,9 @@ Some hosting platforms (e.g. certain serverless environments) impose idle connec
 
 When enabled, the response works like this:
 
-1. The function starts executing in an `asyncio.Task`.
+1. The function starts executing: an async function in an `asyncio.Task`, a sync function on the thread pool.
 2. The SDK immediately begins streaming the response (HTTP 201).
 3. Every 3 seconds, a keepalive space byte is sent.
 4. When execution completes, the actual result is sent as a final JSON chunk containing the body, headers, and status code that would have been the normal response.
 
-Streaming is controlled by the `INNGEST_STREAMING` env var or the `streaming` parameter on `serve()`. It has two modes: `disable` (default) and `force`. It only applies to async functions since it relies on `asyncio.Task`. See `CommResponse.create_streaming()` in `_internal/comm_lib/models.py`.
+Streaming is controlled by the `INNGEST_STREAMING` env var or the `streaming` parameter on `serve()`. It has two modes: `disable` (default) and `force`. It applies to async functions and to sync functions served by an async framework (e.g. FastAPI), which run on the thread pool. A sync function is not streamed when the thread pool is disabled (`INNGEST_THREAD_POOL_MAX_WORKERS=0`), because it then blocks the event loop, or when a sync framework (e.g. Flask) serves it. See `CommResponse.create_streaming()` in `_internal/comm_lib/models.py`.
