@@ -79,8 +79,8 @@ class StepSync(base.StepBase):
 
         output = self.invoke_by_id(
             step_id,
-            app_id=self._client.app_id,
-            function_id=function._opts.local_id,
+            app_id=function.id.removesuffix(f"-{function.local_id}"),
+            function_id=function.local_id,
             data=data,
             timeout=timeout,
             v=v,
