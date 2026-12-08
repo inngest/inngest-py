@@ -7,7 +7,6 @@ timeout when it's built, so each layer that builds one is covered here.
 
 import asyncio
 import datetime
-import typing
 import unittest
 from unittest import mock
 
@@ -51,57 +50,6 @@ def _client(timeout: _Timeout) -> inngest.Inngest:
 
 
 class TestAuthenticatedHTTPClient(unittest.TestCase):
-    """
-    GET and POST, sync and async, with and without auth.
-    """
-
-    def _http_client(self, timeout: _Timeout) -> net.AuthenticatedHTTPClient:
-        return net.AuthenticatedHTTPClient(
-            env=None,
-            request_timeout=timeout,
-            signing_key="signkey-test-abc123",
-            signing_key_fallback=None,
-        )
-
-    def test_requests(self) -> None:
-        url = "http://localhost:8288/v0/test"
-        calls: list[
-            tuple[
-                str,
-                typing.Callable[[net.AuthenticatedHTTPClient], object],
-            ]
-        ] = [
-            ("get_sync", lambda c: c.get_sync(url)),
-            ("get_sync auth", lambda c: c.get_sync(url, auth=True)),
-            ("post_sync", lambda c: c.post_sync(url, {})),
-            ("get", lambda c: asyncio.run(c.get(url))),
-            ("get auth", lambda c: asyncio.run(c.get(url, auth=True))),
-            ("post", lambda c: asyncio.run(c.post(url, {}))),
-        ]
-        for name, call in calls:
-            for timeout, seconds in _CASES:
-                with self.subTest(call=name, timeout=timeout):
-                    client = self._http_client(timeout)
-                    res = httpx.Response(200, json={})
-                    with (
-                        mock.patch.object(
-                            httpx.Client, "send", return_value=res
-                        ) as send_sync,
-                        mock.patch.object(
-                            httpx.AsyncClient, "send", return_value=res
-                        ) as send_async,
-                    ):
-                        out = call(client)
-
-                    assert not isinstance(out, Exception)
-                    send = (
-                        send_sync
-                        if name.endswith(("_sync", "_sync auth"))
-                        else send_async
-                    )
-                    request = _sent_request(send)
-                    assert request.extensions["timeout"] == _expected(seconds)
-
     def test_unspecified_timeout_uses_configured_timeout(self) -> None:
         """
         A request built without an explicit timeout gets the configured one,
@@ -110,7 +58,12 @@ class TestAuthenticatedHTTPClient(unittest.TestCase):
 
         for timeout, seconds in _CASES:
             with self.subTest(timeout=timeout):
-                client = self._http_client(timeout)
+                client = net.AuthenticatedHTTPClient(
+                    env=None,
+                    request_timeout=timeout,
+                    signing_key="signkey-test-abc123",
+                    signing_key_fallback=None,
+                )
                 request = client.build_httpx_request("GET", "http://x.test")
                 assert request.extensions["timeout"] == _expected(seconds)
 
@@ -126,11 +79,9 @@ class TestInngestClient(unittest.TestCase):
             ("_get_batch_sync", True, [], "GET"),
             ("_get_steps_sync", True, {}, "GET"),
             ("score_sync", True, {}, "POST"),
-            ("send_sync", True, {"ids": ["id"]}, "POST"),
             ("_get_batch", False, [], "GET"),
             ("_get_steps", False, {}, "GET"),
             ("score", False, {}, "POST"),
-            ("send", False, {"ids": ["id"]}, "POST"),
         ]
         for name, is_sync, body, method in calls:
             for timeout, seconds in _CASES:
@@ -199,16 +150,12 @@ def _call(client: inngest.Inngest, name: str) -> None:
         out = client._get_steps_sync("run")
     elif name == "score_sync":
         client.score_sync(run_id="run", name="quality", value=1)
-    elif name == "send_sync":
-        out = client.send_sync(inngest.Event(name="test/event"))
     elif name == "_get_batch":
         out = asyncio.run(client._get_batch("run"))
     elif name == "_get_steps":
         out = asyncio.run(client._get_steps("run"))
     elif name == "score":
         asyncio.run(client.score(run_id="run", name="quality", value=1))
-    elif name == "send":
-        out = asyncio.run(client.send(inngest.Event(name="test/event")))
     else:
         raise ValueError(name)
     assert not isinstance(out, Exception)

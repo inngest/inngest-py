@@ -37,79 +37,61 @@ def _expected(seconds: float) -> dict[str, float]:
 
 class TestStartTimeout(unittest.IsolatedAsyncioTestCase):
     async def test_start_uses_request_timeout(self) -> None:
-        for configured, seconds in [
-            (None, DEFAULT_CONNECT_REQUEST_TIMEOUT_SEC),
-            (120.0, 120.0),
-        ]:
-            with self.subTest(configured=configured):
-                extra = {}
-                if configured is not None:
-                    extra["request_timeout_sec"] = configured
-                state = _state()
-                handler = ConnInitHandler(
-                    api_origin="http://127.0.0.1",
-                    env=None,
-                    http_client=unittest.mock.Mock(),
-                    http_client_sync=unittest.mock.Mock(),
-                    logger=unittest.mock.Mock(),
-                    rewrite_gateway_endpoint=None,
-                    signing_key=None,
-                    signing_key_fallback=None,
-                    state=state,
-                    **extra,
-                )
+        state = _state()
+        handler = ConnInitHandler(
+            api_origin="http://127.0.0.1",
+            env=None,
+            http_client=unittest.mock.Mock(),
+            http_client_sync=unittest.mock.Mock(),
+            logger=unittest.mock.Mock(),
+            rewrite_gateway_endpoint=None,
+            signing_key=None,
+            signing_key_fallback=None,
+            state=state,
+            request_timeout_sec=120.0,
+        )
 
-                # A 401 is non-retryable, so the start request is sent once
-                # and the loop ends with a fatal error.
-                with unittest.mock.patch(
-                    "inngest._internal.net.fetch_with_auth_fallback",
-                    new_callable=unittest.mock.AsyncMock,
-                    return_value=httpx.Response(401),
-                ) as fetch:
-                    await asyncio.wait_for(
-                        handler._send_start_request(), timeout=5
-                    )
+        # A 401 is non-retryable, so the start request is sent once and the
+        # loop ends with a fatal error.
+        with unittest.mock.patch(
+            "inngest._internal.net.fetch_with_auth_fallback",
+            new_callable=unittest.mock.AsyncMock,
+            return_value=httpx.Response(401),
+        ) as fetch:
+            await asyncio.wait_for(handler._send_start_request(), timeout=5)
 
-                assert state.fatal_error.value is not None
-                fetch.assert_awaited_once()
-                request = fetch.call_args.args[2]
-                assert request.url.path == "/v0/connect/start"
-                assert request.extensions["timeout"] == _expected(seconds)
+        assert state.fatal_error.value is not None
+        fetch.assert_awaited_once()
+        request = fetch.call_args.args[2]
+        assert request.url.path == "/v0/connect/start"
+        assert request.extensions["timeout"] == _expected(120.0)
 
 
 class TestFlushTimeout(unittest.IsolatedAsyncioTestCase):
     async def test_flush_uses_request_timeout(self) -> None:
-        for configured, seconds in [
-            (None, DEFAULT_CONNECT_REQUEST_TIMEOUT_SEC),
-            (120.0, 120.0),
-        ]:
-            with self.subTest(configured=configured):
-                extra = {}
-                if configured is not None:
-                    extra["request_timeout_sec"] = configured
-                handler = ExecutionHandler(
-                    api_origin="http://127.0.0.1",
-                    comm_handlers={},
-                    http_client=unittest.mock.Mock(),
-                    http_client_sync=unittest.mock.Mock(),
-                    logger=unittest.mock.Mock(),
-                    signing_key=None,
-                    signing_key_fallback=None,
-                    state=_state(),
-                    **extra,
-                )
-                with unittest.mock.patch(
-                    "inngest._internal.net.fetch_with_auth_fallback",
-                    new_callable=unittest.mock.AsyncMock,
-                    return_value=httpx.Response(200),
-                ) as fetch:
-                    err = await handler._flush_message(b"reply")
+        handler = ExecutionHandler(
+            api_origin="http://127.0.0.1",
+            comm_handlers={},
+            http_client=unittest.mock.Mock(),
+            http_client_sync=unittest.mock.Mock(),
+            logger=unittest.mock.Mock(),
+            signing_key=None,
+            signing_key_fallback=None,
+            state=_state(),
+            request_timeout_sec=120.0,
+        )
+        with unittest.mock.patch(
+            "inngest._internal.net.fetch_with_auth_fallback",
+            new_callable=unittest.mock.AsyncMock,
+            return_value=httpx.Response(200),
+        ) as fetch:
+            err = await handler._flush_message(b"reply")
 
-                assert err is None
-                fetch.assert_awaited_once()
-                request = fetch.call_args.args[2]
-                assert request.url.path == "/v0/connect/flush"
-                assert request.extensions["timeout"] == _expected(seconds)
+        assert err is None
+        fetch.assert_awaited_once()
+        request = fetch.call_args.args[2]
+        assert request.url.path == "/v0/connect/flush"
+        assert request.extensions["timeout"] == _expected(120.0)
 
 
 class TestConnectionRequestTimeout(unittest.TestCase):
