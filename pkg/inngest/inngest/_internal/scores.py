@@ -57,6 +57,7 @@ def prepare_update(
     values: dict[str, object],
     run_id: str,
     step_id: str | None,
+    op: typing.Literal["merge", "set"] = "merge",
 ) -> tuple[str, dict[str, object]]:
     """Build an explicitly targeted authenticated metadata API update."""
     target: dict[str, object] = {"run_id": run_id}
@@ -65,7 +66,7 @@ def prepare_update(
     path = f"/v1/runs/{urllib.parse.quote(run_id, safe='')}/metadata"
     return urllib.parse.urljoin(client.api_origin, path), {
         "target": target,
-        "metadata": [{"kind": kind, "op": "merge", "values": values}],
+        "metadata": [{"kind": kind, "op": op, "values": values}],
     }
 
 
@@ -76,17 +77,18 @@ async def write(
     values: dict[str, object],
     run_id: str,
     step_id: str | None,
+    op: typing.Literal["merge", "set"] = "merge",
 ) -> None:
     """Write metadata via the authenticated API."""
     request = prepare_update(
-        client, kind=kind, values=values, run_id=run_id, step_id=step_id
+        client, kind=kind, values=values, run_id=run_id, step_id=step_id, op=op
     )
     response = await client._http_client.post(*request)
     if isinstance(response, Exception):
         raise response
     if response.is_redirect:
         raise Exception(
-            f"Score write was not confirmed: HTTP {response.status_code} redirect is not followed"
+            f"Metadata write was not confirmed: HTTP {response.status_code} redirect is not followed"
         )
 
 
@@ -97,15 +99,16 @@ def write_sync(
     values: dict[str, object],
     run_id: str,
     step_id: str | None,
+    op: typing.Literal["merge", "set"] = "merge",
 ) -> None:
     """Synchronous metadata writer."""
     request = prepare_update(
-        client, kind=kind, values=values, run_id=run_id, step_id=step_id
+        client, kind=kind, values=values, run_id=run_id, step_id=step_id, op=op
     )
     response = client._http_client.post_sync(*request)
     if isinstance(response, Exception):
         raise response
     if response.is_redirect:
         raise Exception(
-            f"Score write was not confirmed: HTTP {response.status_code} redirect is not followed"
+            f"Metadata write was not confirmed: HTTP {response.status_code} redirect is not followed"
         )

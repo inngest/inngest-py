@@ -181,6 +181,23 @@ If you prefer `async` then use the `send` method instead:
 await inngest_client.send(inngest.Event(name="app/test", data={"person_id": 1}))
 ```
 
+### Attaching metadata to a run
+
+Use `set_run_metadata` (or `set_run_metadata_sync` in synchronous code) to
+attach JSON-serializable values to an existing run:
+
+```python
+await inngest_client.set_run_metadata(
+    run_id=run_id,
+    kind="progress",
+    values={"status": "parsed", "rows": 12},
+)
+```
+
+Each call replaces the run's metadata for the given kind. Without a kind, it
+uses `default`. In a function, call the method from a `step.run` callback to
+avoid repeating the write when Inngest replays completed steps.
+
 ## Using in production
 
 The Dev Server is not used in production. [Inngest Cloud](https://app.inngest.com) is used instead.
