@@ -30,6 +30,10 @@ MAX_CONN_INIT_ATTEMPTS = 5
 # Delay between connection start request retries (seconds)
 CONN_INIT_RETRY_INTERVAL_SEC = 5
 
+# Default timeout for Connect's REST requests (connection start and reply
+# flush), in seconds. A client's request_timeout overrides it when set.
+DEFAULT_CONNECT_REQUEST_TIMEOUT_SEC = 5.0
+
 # Delay after WebSocket connect before checking connection state (seconds).
 # This allows time for the initial handshake to complete.
 POST_CONNECT_SETTLE_SEC = 1

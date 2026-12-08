@@ -8,7 +8,11 @@ from inngest._internal import net, server_lib, types
 
 from . import async_lib, connect_pb2
 from .base_handler import BaseHandler
-from .consts import CONN_INIT_RETRY_INTERVAL_SEC, MAX_CONN_INIT_ATTEMPTS
+from .consts import (
+    CONN_INIT_RETRY_INTERVAL_SEC,
+    DEFAULT_CONNECT_REQUEST_TIMEOUT_SEC,
+    MAX_CONN_INIT_ATTEMPTS,
+)
 from .errors import NonRetryableError
 from .models import ConnectionState, State
 
@@ -55,6 +59,7 @@ class ConnInitHandler(BaseHandler):
         signing_key: str | None,
         signing_key_fallback: str | None,
         state: State,
+        request_timeout_sec: float = DEFAULT_CONNECT_REQUEST_TIMEOUT_SEC,
     ):
         super().__init__(logger, state)
         self._api_origin = api_origin
@@ -62,6 +67,7 @@ class ConnInitHandler(BaseHandler):
         self._http_client = http_client
         self._http_client_sync = http_client_sync
         self._logger = logger
+        self._request_timeout_sec = request_timeout_sec
         self._rewrite_gateway_endpoint = rewrite_gateway_endpoint
         self._signing_key = signing_key
         self._signing_key_fallback = signing_key_fallback
@@ -141,7 +147,9 @@ class ConnInitHandler(BaseHandler):
                         httpx.Request(
                             content=req.SerializeToString(),
                             extensions={
-                                "timeout": httpx.Timeout(5).as_dict(),
+                                "timeout": httpx.Timeout(
+                                    self._request_timeout_sec
+                                ).as_dict(),
                             },
                             headers=headers,
                             method="POST",

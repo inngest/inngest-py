@@ -22,6 +22,24 @@ from inngest._internal import (
     types,
 )
 
+# Timeout for requests to the Inngest API when request_timeout isn't set
+# (seconds).
+DEFAULT_REQUEST_TIMEOUT_SEC: typing.Final = 30.0
+
+
+def parse_request_timeout(
+    request_timeout: int | datetime.timedelta | None,
+) -> float:
+    """
+    Convert a request_timeout option to seconds. An int is milliseconds.
+    """
+
+    if isinstance(request_timeout, datetime.timedelta):
+        return request_timeout.total_seconds()
+    if isinstance(request_timeout, int):
+        return request_timeout / 1000
+    return DEFAULT_REQUEST_TIMEOUT_SEC
+
 
 class AuthenticatedHTTPClient:
     """
@@ -40,8 +58,15 @@ class AuthenticatedHTTPClient:
         signing_key: str | None,
         signing_key_fallback: str | None,
     ):
-        self._http_client = ThreadAwareAsyncHTTPClient().initialize()
-        self._http_client_sync = httpx.Client()
+        self.default_timeout = parse_request_timeout(request_timeout)
+
+        # A request gets its timeout when it's built, and HTTPX's default is 5
+        # seconds. Give the clients the configured timeout so that any request
+        # built without an explicit timeout still uses it.
+        self._http_client = ThreadAwareAsyncHTTPClient(
+            timeout=self.default_timeout
+        ).initialize()
+        self._http_client_sync = httpx.Client(timeout=self.default_timeout)
 
         # This is probably leaking an implementation detail, and maybe we should
         # eventually remove it. In the meantime, it simplifies initial
@@ -51,13 +76,6 @@ class AuthenticatedHTTPClient:
         self._env = env
         self._signing_key = signing_key
         self._signing_key_fallback = signing_key_fallback
-
-        if isinstance(request_timeout, int):
-            self._default_timeout = request_timeout / 1000  # convert ms to s
-        elif isinstance(request_timeout, datetime.timedelta):
-            self._default_timeout = request_timeout.total_seconds()
-        else:
-            self._default_timeout = 30.0
 
     async def get(
         self,
@@ -79,6 +97,7 @@ class AuthenticatedHTTPClient:
         req = self.build_httpx_request(
             "GET",
             url,
+            timeout=self.default_timeout,
             headers={
                 # Default headers
                 **create_headers(
@@ -133,6 +152,7 @@ class AuthenticatedHTTPClient:
         req = self.build_httpx_request(
             "GET",
             url,
+            timeout=self.default_timeout,
             headers={
                 # Default headers
                 **create_headers(
@@ -187,7 +207,7 @@ class AuthenticatedHTTPClient:
                 server_kind=None,
             ),
             json=body,
-            timeout=self._default_timeout,
+            timeout=self.default_timeout,
         )
 
         res = await fetch_with_auth_fallback(
@@ -229,7 +249,7 @@ class AuthenticatedHTTPClient:
                 server_kind=None,
             ),
             json=body,
-            timeout=self._default_timeout,
+            timeout=self.default_timeout,
         )
 
         res = fetch_with_auth_fallback_sync(

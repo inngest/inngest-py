@@ -759,7 +759,7 @@ class Syncer:
             headers=headers,
             json=body,
             params=outgoing_params,
-            timeout=30,
+            timeout=handler._http_client.default_timeout,
         )
 
     def _parse_out_of_band_response(
