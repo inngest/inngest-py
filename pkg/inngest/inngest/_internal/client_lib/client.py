@@ -428,6 +428,45 @@ class Inngest:
 
         return data
 
+    async def set_run_metadata(
+        self,
+        *,
+        run_id: str,
+        values: typing.Mapping[str, object],
+        kind: str = "default",
+    ) -> None:
+        """
+        Replace a kind's user metadata on the specified run.
+
+        Values must be JSON-serializable. Inside a function, call this from a
+        `step.run` callback if the write should be memoized with the step.
+        """
+        await scores.write(
+            self,
+            kind=f"userland.{kind}",
+            values=dict(values),
+            run_id=run_id,
+            step_id=None,
+            op="set",
+        )
+
+    def set_run_metadata_sync(
+        self,
+        *,
+        run_id: str,
+        values: typing.Mapping[str, object],
+        kind: str = "default",
+    ) -> None:
+        """Synchronous version of set_run_metadata()."""
+        scores.write_sync(
+            self,
+            kind=f"userland.{kind}",
+            values=dict(values),
+            run_id=run_id,
+            step_id=None,
+            op="set",
+        )
+
     async def score(
         self,
         *,
