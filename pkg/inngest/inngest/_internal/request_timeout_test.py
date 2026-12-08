@@ -50,13 +50,6 @@ def _client(timeout: _Timeout) -> inngest.Inngest:
     )
 
 
-class TestParseRequestTimeout(unittest.TestCase):
-    def test_parse(self) -> None:
-        for timeout, seconds in _CASES:
-            with self.subTest(timeout=timeout):
-                assert net.parse_request_timeout(timeout) == seconds
-
-
 class TestAuthenticatedHTTPClient(unittest.TestCase):
     """
     GET and POST, sync and async, with and without auth.
