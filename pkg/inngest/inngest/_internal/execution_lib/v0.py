@@ -78,7 +78,10 @@ class ExecutionV0(BaseExecution):
 
         # If there are no more memos then all future code is new.
         if self._memos.size == 0:
-            await self._middleware.before_execution()
+            err = await self._middleware.before_execution()
+            if isinstance(err, Exception):
+                step.error = err
+                return step
 
         if not isinstance(memo, types.EmptySentinel):
             if memo.error is not None:
@@ -231,7 +234,10 @@ class ExecutionV0Sync(BaseExecutionSync):
 
         # If there are no more memos then all future code is new.
         if self._memos.size == 0:
-            self._middleware.before_execution_sync()
+            err = self._middleware.before_execution_sync()
+            if isinstance(err, Exception):
+                step.error = err
+                return step
 
         if not isinstance(memo, types.EmptySentinel):
             if memo.error is not None:
