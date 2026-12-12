@@ -73,13 +73,13 @@ class IsolatedWorker:
 
         try:
             while self._state.allow_reconnect():
-                gateway_endpoint = await _wait_for_gateway_endpoint(self._state)
-                if isinstance(gateway_endpoint, Exception):
+                conn_init = await _wait_for_gateway_endpoint(self._state)
+                if isinstance(conn_init, Exception):
                     # Fatal error.
-                    raise gateway_endpoint
-                endpoint, closing = gateway_endpoint
-                if closing:
+                    raise conn_init
+                if conn_init is None:
                     return
+                _, endpoint = conn_init
 
                 try:
                     self._logger.debug(
@@ -93,19 +93,31 @@ class IsolatedWorker:
                         subprotocols=[PROTOCOL],
                     ) as ws:
                         self._logger.debug("Gateway connected")
+                        if (
+                            not self._state.allow_reconnect()
+                            or self._state.conn_init.value != conn_init
+                        ):
+                            continue
+
                         self._state.ws.value = ws
                         self._message_handler_task = asyncio.create_task(
                             self._handle_msg(ws)
                         )
 
-                        await self._state.conn_init.wait_for_change()
-                        await asyncio.sleep(POST_CONNECT_SETTLE_SEC)
+                        await self._state.conn_init.wait_for_not(conn_init)
+                        if self._state.allow_reconnect():
+                            await asyncio.sleep(POST_CONNECT_SETTLE_SEC)
                 except Exception as e:
-                    self._logger.error(
-                        f"Gateway connection error: {e}. Reconnecting..."
-                    )
                     self._state.close_ws()
-                    await asyncio.sleep(RECONNECTION_DELAY_SEC)
+                    if self._state.allow_reconnect():
+                        self._logger.error(
+                            f"Gateway connection error: {e}. Reconnecting..."
+                        )
+                        await asyncio.sleep(RECONNECTION_DELAY_SEC)
+                    else:
+                        self._logger.debug(
+                            f"Gateway connection error during shutdown: {e}"
+                        )
                 except asyncio.CancelledError:
                     self._logger.debug("Gateway connection cancelled")
                     break
@@ -293,11 +305,10 @@ def _event_loop_keep_alive() -> asyncio.Task[None]:
 
 async def _wait_for_gateway_endpoint(
     state: State,
-) -> types.MaybeError[tuple[str, bool]]:
+) -> types.MaybeError[tuple[connect_pb2.AuthData, str] | None]:
     """
-    Wait for the Gateway endpoint to be set or for the connection to be closing.
-    Returns the Gateway endpoint and a boolean indicating if the connection is
-    closing.
+    Wait for the connection init payload (auth data and Gateway endpoint) to be
+    set, or for the connection to close. Returns ``None`` when closing.
     """
 
     conn_init_task = asyncio.create_task(state.conn_init.wait_for_not_none())
@@ -324,10 +335,9 @@ async def _wait_for_gateway_endpoint(
         return fatal_error_task.result()
 
     if closing_task in done_tasks:
-        return ("", True)
+        return None
 
     if conn_init_task in done_tasks:
-        r = conn_init_task.result()
-        return r[1], False
+        return conn_init_task.result()
 
     return UnreachableError()
