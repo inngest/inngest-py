@@ -226,7 +226,7 @@ class ReportedStep:
         step_signal: asyncio.Future[ReportedStep],
         step_info: step_lib.StepInfo,
     ) -> None:
-        self.error: Exception | None = None
+        self.error: errors.StepError | None = None
         self.info = step_info
         self.output: object = types.empty_sentinel
         self.skip = False
@@ -275,7 +275,7 @@ class ReportedStepSync:
     )
 
     def __init__(self, step_info: step_lib.StepInfo) -> None:
-        self.error: Exception | None = None
+        self.error: errors.StepError | None = None
         self.info = step_info
         self.output: object = types.empty_sentinel
         self.skip = False
