@@ -29,6 +29,7 @@ class TestExecutionHandlerLeaseExtendAck(unittest.IsolatedAsyncioTestCase):
             http_client=unittest.mock.Mock(),
             http_client_sync=unittest.mock.Mock(),
             logger=unittest.mock.Mock(),
+            request_timeout_sec=30.0,
             signing_key=None,
             signing_key_fallback=None,
             state=state,

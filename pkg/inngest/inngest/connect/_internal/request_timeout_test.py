@@ -44,11 +44,11 @@ class TestStartTimeout(unittest.IsolatedAsyncioTestCase):
             http_client=unittest.mock.Mock(),
             http_client_sync=unittest.mock.Mock(),
             logger=unittest.mock.Mock(),
+            request_timeout_sec=120.0,
             rewrite_gateway_endpoint=None,
             signing_key=None,
             signing_key_fallback=None,
             state=state,
-            request_timeout_sec=120.0,
         )
 
         # A 401 is non-retryable, so the start request is sent once and the
@@ -75,10 +75,10 @@ class TestFlushTimeout(unittest.IsolatedAsyncioTestCase):
             http_client=unittest.mock.Mock(),
             http_client_sync=unittest.mock.Mock(),
             logger=unittest.mock.Mock(),
+            request_timeout_sec=120.0,
             signing_key=None,
             signing_key_fallback=None,
             state=_state(),
-            request_timeout_sec=120.0,
         )
         with unittest.mock.patch(
             "inngest._internal.net.fetch_with_auth_fallback",

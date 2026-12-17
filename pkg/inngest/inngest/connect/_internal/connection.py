@@ -220,10 +220,10 @@ class WorkerConnectionImpl(WorkerConnection):
             http_client=self._http_client,
             http_client_sync=self._http_client_sync,
             logger=self._logger,
+            request_timeout_sec=request_timeout_sec,
             state=self._state,
             signing_key=self._signing_key,
             signing_key_fallback=self._fallback_signing_key,
-            request_timeout_sec=request_timeout_sec,
         )
 
         self._handlers = [

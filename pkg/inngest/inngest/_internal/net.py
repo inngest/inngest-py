@@ -58,15 +58,15 @@ class AuthenticatedHTTPClient:
         signing_key: str | None,
         signing_key_fallback: str | None,
     ):
-        self.default_timeout = parse_request_timeout(request_timeout)
+        self._default_timeout = parse_request_timeout(request_timeout)
 
         # A request gets its timeout when it's built, and HTTPX's default is 5
         # seconds. Give the clients the configured timeout so that any request
         # built without an explicit timeout still uses it.
         self._http_client = ThreadAwareAsyncHTTPClient(
-            timeout=self.default_timeout
+            timeout=self._default_timeout
         ).initialize()
-        self._http_client_sync = httpx.Client(timeout=self.default_timeout)
+        self._http_client_sync = httpx.Client(timeout=self._default_timeout)
 
         # This is probably leaking an implementation detail, and maybe we should
         # eventually remove it. In the meantime, it simplifies initial
@@ -97,7 +97,7 @@ class AuthenticatedHTTPClient:
         req = self.build_httpx_request(
             "GET",
             url,
-            timeout=self.default_timeout,
+            timeout=self._default_timeout,
             headers={
                 # Default headers
                 **create_headers(
@@ -152,7 +152,7 @@ class AuthenticatedHTTPClient:
         req = self.build_httpx_request(
             "GET",
             url,
-            timeout=self.default_timeout,
+            timeout=self._default_timeout,
             headers={
                 # Default headers
                 **create_headers(
@@ -207,7 +207,7 @@ class AuthenticatedHTTPClient:
                 server_kind=None,
             ),
             json=body,
-            timeout=self.default_timeout,
+            timeout=self._default_timeout,
         )
 
         res = await fetch_with_auth_fallback(
@@ -249,7 +249,7 @@ class AuthenticatedHTTPClient:
                 server_kind=None,
             ),
             json=body,
-            timeout=self.default_timeout,
+            timeout=self._default_timeout,
         )
 
         res = fetch_with_auth_fallback_sync(

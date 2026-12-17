@@ -90,10 +90,10 @@ class ExecutionHandler(BaseHandler):
         http_client: net.ThreadAwareAsyncHTTPClient,
         http_client_sync: httpx.Client,
         logger: types.Logger,
+        request_timeout_sec: float,
         signing_key: str | None,
         signing_key_fallback: str | None,
         state: State,
-        request_timeout_sec: float = net.DEFAULT_REQUEST_TIMEOUT_SEC,
     ) -> None:
         super().__init__(logger, state)
         self._api_origin = api_origin
