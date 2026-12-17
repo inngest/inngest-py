@@ -27,7 +27,6 @@ from inngest._internal import comm_lib, const, net, server_lib
 from .configs_lib import get_max_worker_concurrency
 from .conn_init_starter import ConnInitHandler
 from .consts import (
-    DEFAULT_CONNECT_REQUEST_TIMEOUT_SEC,
     DEFAULT_SHUTDOWN_SIGNALS,
     FRAMEWORK,
     HEARTBEAT_INTERVAL_SEC,
@@ -186,10 +185,7 @@ class WorkerConnectionImpl(WorkerConnection):
         self._http_client_sync = httpx.Client()
 
         # Like env and signing key, this comes from the first app's client.
-        # Keep Connect's shorter default unless request_timeout was set.
-        request_timeout_sec = default_client._request_timeout_sec
-        if request_timeout_sec is None:
-            request_timeout_sec = DEFAULT_CONNECT_REQUEST_TIMEOUT_SEC
+        request_timeout_sec = default_client._httpx_timeout
 
         def on_conn_state_change(
             old_state: ConnectionState,

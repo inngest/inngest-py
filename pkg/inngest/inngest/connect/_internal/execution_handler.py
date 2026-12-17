@@ -9,10 +9,7 @@ from inngest._internal import comm_lib, net, server_lib, types
 from . import async_lib, connect_pb2, pb_utils, ws_utils
 from .base_handler import BaseHandler
 from .buffer import SizeConstrainedBuffer
-from .consts import (
-    DEFAULT_CONNECT_REQUEST_TIMEOUT_SEC,
-    DEFAULT_MAX_BUFFER_SIZE_BYTES,
-)
+from .consts import DEFAULT_MAX_BUFFER_SIZE_BYTES
 from .models import State
 from .value_watcher import ValueWatcher
 
@@ -96,7 +93,7 @@ class ExecutionHandler(BaseHandler):
         signing_key: str | None,
         signing_key_fallback: str | None,
         state: State,
-        request_timeout_sec: float = DEFAULT_CONNECT_REQUEST_TIMEOUT_SEC,
+        request_timeout_sec: float = net.DEFAULT_REQUEST_TIMEOUT_SEC,
     ) -> None:
         super().__init__(logger, state)
         self._api_origin = api_origin

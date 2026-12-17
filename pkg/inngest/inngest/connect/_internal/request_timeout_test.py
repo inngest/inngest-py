@@ -8,10 +8,10 @@ import unittest.mock
 import httpx
 
 import inngest
+from inngest._internal import net
 
 from .conn_init_starter import ConnInitHandler
 from .connection import WorkerConnectionImpl
-from .consts import DEFAULT_CONNECT_REQUEST_TIMEOUT_SEC
 from .execution_handler import ExecutionHandler
 from .models import ConnectionState, State
 from .value_watcher import ValueWatcher
@@ -97,9 +97,7 @@ class TestFlushTimeout(unittest.IsolatedAsyncioTestCase):
 class TestConnectionRequestTimeout(unittest.TestCase):
     def test_client_request_timeout_reaches_connect_requests(self) -> None:
         for configured, seconds in [
-            # Unset keeps Connect's shorter default rather than the client's
-            # 30 second default.
-            (None, DEFAULT_CONNECT_REQUEST_TIMEOUT_SEC),
+            (None, net.DEFAULT_REQUEST_TIMEOUT_SEC),
             (120_000, 120.0),
             (datetime.timedelta(seconds=45), 45.0),
         ]:

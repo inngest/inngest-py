@@ -155,12 +155,6 @@ class Inngest:
 
         self._httpx_timeout = net.parse_request_timeout(request_timeout)
 
-        # Seconds when request_timeout is set, otherwise None. Connect uses a
-        # shorter default for its own requests unless this is set.
-        self._request_timeout_sec: float | None = (
-            None if request_timeout is None else self._httpx_timeout
-        )
-
         self._env = env or env_lib.get_environment_name()
         if (
             self._env is None
