@@ -153,12 +153,7 @@ class Inngest:
             const.EnvKey.SIGNING_KEY_FALLBACK.value
         )
 
-        if isinstance(request_timeout, int):
-            self._httpx_timeout = request_timeout / 1000  # convert ms to s
-        elif isinstance(request_timeout, datetime.timedelta):
-            self._httpx_timeout = request_timeout.total_seconds()
-        else:
-            self._httpx_timeout = 30.0
+        self._httpx_timeout = net.parse_request_timeout(request_timeout)
 
         self._env = env or env_lib.get_environment_name()
         if (
@@ -185,6 +180,7 @@ class Inngest:
         self._sandboxes_sync = None
         self._http_client = net.AuthenticatedHTTPClient(
             env=self._env,
+            request_timeout=request_timeout,
             signing_key=self._signing_key,
             signing_key_fallback=self._signing_key_fallback,
         )

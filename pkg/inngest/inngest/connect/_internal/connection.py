@@ -184,6 +184,9 @@ class WorkerConnectionImpl(WorkerConnection):
         self._http_client = net.ThreadAwareAsyncHTTPClient().initialize()
         self._http_client_sync = httpx.Client()
 
+        # Like env and signing key, this comes from the first app's client.
+        request_timeout_sec = default_client._httpx_timeout
+
         def on_conn_state_change(
             old_state: ConnectionState,
             new_state: ConnectionState,
@@ -217,6 +220,7 @@ class WorkerConnectionImpl(WorkerConnection):
             http_client=self._http_client,
             http_client_sync=self._http_client_sync,
             logger=self._logger,
+            request_timeout_sec=request_timeout_sec,
             state=self._state,
             signing_key=self._signing_key,
             signing_key_fallback=self._fallback_signing_key,
@@ -229,6 +233,7 @@ class WorkerConnectionImpl(WorkerConnection):
                 http_client=self._http_client,
                 http_client_sync=self._http_client_sync,
                 logger=self._logger,
+                request_timeout_sec=request_timeout_sec,
                 rewrite_gateway_endpoint=self._rewrite_gateway_endpoint,
                 signing_key=self._signing_key,
                 signing_key_fallback=self._fallback_signing_key,

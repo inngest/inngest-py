@@ -90,12 +90,14 @@ class ExecutionHandler(BaseHandler):
         http_client: net.ThreadAwareAsyncHTTPClient,
         http_client_sync: httpx.Client,
         logger: types.Logger,
+        request_timeout_sec: float,
         signing_key: str | None,
         signing_key_fallback: str | None,
         state: State,
     ) -> None:
         super().__init__(logger, state)
         self._api_origin = api_origin
+        self._request_timeout_sec = request_timeout_sec
         self._buffer = SizeConstrainedBuffer(
             DEFAULT_MAX_BUFFER_SIZE_BYTES,
             on_evict=lambda item_id: logger.warning(
@@ -532,7 +534,9 @@ class ExecutionHandler(BaseHandler):
             httpx.Request(
                 content=msg,
                 extensions={
-                    "timeout": httpx.Timeout(5).as_dict(),
+                    "timeout": httpx.Timeout(
+                        self._request_timeout_sec
+                    ).as_dict(),
                 },
                 headers={
                     "content-type": "application/protobuf",

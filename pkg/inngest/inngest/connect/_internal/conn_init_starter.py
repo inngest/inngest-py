@@ -51,6 +51,7 @@ class ConnInitHandler(BaseHandler):
         http_client: net.ThreadAwareAsyncHTTPClient,
         http_client_sync: httpx.Client,
         logger: types.Logger,
+        request_timeout_sec: float,
         rewrite_gateway_endpoint: typing.Callable[[str], str] | None,
         signing_key: str | None,
         signing_key_fallback: str | None,
@@ -62,6 +63,7 @@ class ConnInitHandler(BaseHandler):
         self._http_client = http_client
         self._http_client_sync = http_client_sync
         self._logger = logger
+        self._request_timeout_sec = request_timeout_sec
         self._rewrite_gateway_endpoint = rewrite_gateway_endpoint
         self._signing_key = signing_key
         self._signing_key_fallback = signing_key_fallback
@@ -141,7 +143,9 @@ class ConnInitHandler(BaseHandler):
                         httpx.Request(
                             content=req.SerializeToString(),
                             extensions={
-                                "timeout": httpx.Timeout(5).as_dict(),
+                                "timeout": httpx.Timeout(
+                                    self._request_timeout_sec
+                                ).as_dict(),
                             },
                             headers=headers,
                             method="POST",
