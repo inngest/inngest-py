@@ -252,10 +252,25 @@ class CommHandler:
 
             if self._thread_pool is not None:
                 loop = asyncio.get_running_loop()
-                call_res = await loop.run_in_executor(
+                call_res_future = loop.run_in_executor(
                     self._thread_pool,
                     fn_call,
                 )
+
+                if self._streaming is const.Streaming.FORCE:
+                    # The function runs on the thread pool, so the event loop
+                    # is free to send keepalive bytes while it runs, the same
+                    # as for an async function.
+                    return CommResponse.create_streaming(
+                        self._client.logger,
+                        call_res_future,
+                        self._client.env,
+                        self._framework,
+                        server_kind,
+                        req.timings,
+                    )
+
+                call_res = await call_res_future
             else:
                 call_res = fn_call()
 

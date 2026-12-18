@@ -3,10 +3,11 @@ from __future__ import annotations
 import datetime
 import json
 import logging
+import threading
 import unittest
 
 import inngest
-from inngest._internal import comm_lib, errors, server_lib
+from inngest._internal import comm_lib, const, errors, server_lib
 from inngest.experimental import create_defer
 
 from .handler import get_function_configs
@@ -223,3 +224,107 @@ class TestCommHandlerRequestIDs(unittest.TestCase):
 
         assert res.status_code == 200
         assert seen == {"job_id": None, "request_id": None}
+
+
+def _create_call_request() -> comm_lib.CommRequest:
+    body = {
+        "ctx": {
+            "attempt": 0,
+            "disable_immediate_execution": False,
+            "run_id": "run-123",
+            "stack": {"stack": []},
+        },
+        "event": {"name": "test/event", "data": {}},
+        "events": [{"name": "test/event", "data": {}}],
+        "steps": {},
+        "use_api": False,
+    }
+    return comm_lib.CommRequest(
+        body=json.dumps(body).encode("utf-8"),
+        headers={},
+        is_connect=False,
+        public_path=None,
+        query_params={server_lib.QueryParamKey.FUNCTION_ID.value: "test-fn"},
+        raw_request=None,
+        request_url="",
+        serve_origin=None,
+        serve_path=None,
+    )
+
+
+class TestCommHandlerStreamingSync(unittest.IsolatedAsyncioTestCase):
+    """
+    An async framework (e.g. FastAPI) runs a sync function on the thread pool,
+    so forced streaming sends keepalive bytes while it runs, as it does for an
+    async function.
+    """
+
+    def _create_client(self) -> inngest.Inngest:
+        return inngest.Inngest(
+            api_base_url="http://foo.bar",
+            app_id="test",
+            is_production=False,
+            logger=logging.getLogger(f"{__name__}.streaming"),
+        )
+
+    async def test_forced_streaming(self) -> None:
+        client = self._create_client()
+        release = threading.Event()
+
+        @client.create_function(
+            fn_id="fn",
+            trigger=inngest.TriggerEvent(event="test/event"),
+        )
+        def fn(ctx: inngest.ContextSync) -> str:
+            release.wait(timeout=10)
+            return "done"
+
+        comm_handler = comm_lib.CommHandler(
+            client=client,
+            enable_unauthed_sync=None,
+            framework=server_lib.Framework.FAST_API,
+            functions=[fn],
+            streaming=const.Streaming.FORCE,
+        )
+
+        res = await comm_handler.post(_create_call_request())
+        assert res.status_code == 201
+        assert res.stream is not None
+
+        stream = res.stream()
+
+        # The function is still blocked, so the first chunk is a keepalive.
+        assert await stream.__anext__() == b" "
+
+        release.set()
+        chunks = [chunk async for chunk in stream]
+        assert all(chunk == b" " for chunk in chunks[:-1])
+
+        # The last chunk is the response the function would have sent without
+        # streaming.
+        final = json.loads(chunks[-1])
+        assert final["status"] == 200
+        assert json.loads(final["body"]) == "done"
+
+    async def test_streaming_disabled(self) -> None:
+        client = self._create_client()
+
+        @client.create_function(
+            fn_id="fn",
+            trigger=inngest.TriggerEvent(event="test/event"),
+        )
+        def fn(ctx: inngest.ContextSync) -> str:
+            return "done"
+
+        comm_handler = comm_lib.CommHandler(
+            client=client,
+            enable_unauthed_sync=None,
+            framework=server_lib.Framework.FAST_API,
+            functions=[fn],
+            streaming=const.Streaming.DISABLE,
+        )
+
+        res = await comm_handler.post(_create_call_request())
+        assert res.status_code == 200
+        assert res.stream is None
+        assert res.body == "done"
