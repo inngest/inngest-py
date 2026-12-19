@@ -28,6 +28,13 @@ if typing.TYPE_CHECKING:
     from inngest._internal import client_lib, function, middleware_lib, net
 
 
+class _MiddlewareErrorInterrupt(BaseException):
+    """Stop execution without entering the user's step error recovery."""
+
+    def __init__(self, error: Exception) -> None:
+        self.error = error
+
+
 class ExecutionV0(BaseExecution):
     version = "0"
 
@@ -78,7 +85,9 @@ class ExecutionV0(BaseExecution):
 
         # If there are no more memos then all future code is new.
         if self._memos.size == 0:
-            await self._middleware.before_execution()
+            err = await self._middleware.before_execution()
+            if isinstance(err, Exception):
+                raise _MiddlewareErrorInterrupt(err)
 
         if not isinstance(memo, types.EmptySentinel):
             if memo.error is not None:
@@ -162,6 +171,8 @@ class ExecutionV0(BaseExecution):
                 return CallResult(err)
 
             return CallResult(output=output)
+        except _MiddlewareErrorInterrupt as middleware_interrupt:
+            return CallResult(middleware_interrupt.error)
         except step_lib.ResponseInterrupt as interrupt:
             err = await self._middleware.after_execution()
             if isinstance(err, Exception):
@@ -231,7 +242,9 @@ class ExecutionV0Sync(BaseExecutionSync):
 
         # If there are no more memos then all future code is new.
         if self._memos.size == 0:
-            self._middleware.before_execution_sync()
+            err = self._middleware.before_execution_sync()
+            if isinstance(err, Exception):
+                raise _MiddlewareErrorInterrupt(err)
 
         if not isinstance(memo, types.EmptySentinel):
             if memo.error is not None:
@@ -313,6 +326,8 @@ class ExecutionV0Sync(BaseExecutionSync):
                 return CallResult(err)
 
             return CallResult(output=output)
+        except _MiddlewareErrorInterrupt as middleware_interrupt:
+            return CallResult(middleware_interrupt.error)
         except step_lib.ResponseInterrupt as interrupt:
             err = self._middleware.after_execution_sync()
             if isinstance(err, Exception):
