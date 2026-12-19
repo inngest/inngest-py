@@ -98,8 +98,9 @@ class _Duration:
 def to_duration_str(
     ms: int | datetime.timedelta,
 ) -> types.MaybeError[str]:
+    sub_millisecond = datetime.timedelta(0)
     if isinstance(ms, datetime.timedelta):
-        ms = int(ms.total_seconds() * 1000)
+        ms, sub_millisecond = divmod(ms, datetime.timedelta(milliseconds=1))
 
     if ms < _Duration.second():
         return errors.FunctionConfigInvalidError(
@@ -114,7 +115,7 @@ def to_duration_str(
         (_Duration.minute(), "m"),
         (_Duration.second(), "s"),
     ]:
-        if ms % unit == 0:
+        if not sub_millisecond and ms % unit == 0:
             return f"{ms // unit}{suffix}"
 
     return errors.FunctionConfigInvalidError(
