@@ -17,14 +17,17 @@ async def safe_send(
     connection to trigger a reconnect.
     """
 
+    ws = state.ws.value
+    if ws is None:
+        return Exception("No WebSocket connection")
+
     try:
-        ws = state.ws.value
-        if ws is None:
-            return Exception("No WebSocket connection")
         await ws.send(message)
     except websockets.exceptions.ConnectionClosed as e:
         logger.error(f"Error sending message: {e!s}", extra={"error": str(e)})
-        state.close_ws()
+        # Connect may have replaced this socket while send was pending.
+        if state.ws.value is ws:
+            state.close_ws()
         return e
     except Exception as e:
         logger.error(f"Error sending message: {e!s}", extra={"error": str(e)})
