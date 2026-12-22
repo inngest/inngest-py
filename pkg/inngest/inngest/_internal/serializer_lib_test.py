@@ -31,6 +31,30 @@ class TestPydanticSerializer_serialize(unittest.TestCase):
     def setUp(self) -> None:
         self.s = PydanticSerializer()
 
+    def test_json_field_round_trip(self) -> None:
+        class Ticket(pydantic.BaseModel):
+            metadata: pydantic.Json[dict[str, str]]
+
+        ticket = Ticket.model_validate({"metadata": '{"code":"0007"}'})
+        serializer = PydanticSerializer(round_trip=True)
+        stored = serializer.serialize([ticket], list[Ticket])
+        assert serializer.deserialize(stored, list[Ticket]) == [ticket]
+
+    def test_computed_fields_keep_the_default_representation(self) -> None:
+        class LineItem(pydantic.BaseModel):
+            count: int
+
+            @pydantic.computed_field
+            @property
+            def total(self) -> int:
+                return self.count * 10
+
+        item = LineItem(count=2)
+        assert self.s.serialize(item, LineItem) == {"count": 2, "total": 20}
+        assert PydanticSerializer(round_trip=True).serialize(
+            item, LineItem
+        ) == {"count": 2}
+
     def test_dict(self) -> None:
         result = self.s.serialize({"key": "value"}, object)
         assert result == {"key": "value"}

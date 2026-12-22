@@ -34,7 +34,13 @@ class Serializer(typing.Protocol):
 
 
 class PydanticSerializer(Serializer):
-    def __init__(self) -> None:
+    def __init__(self, *, round_trip: bool = False) -> None:
+        """
+        When enabled, preserve replayable values such as Pydantic Json fields
+        in newly serialized outputs. Pydantic omits computed fields in this
+        mode; leave it disabled to keep the default output representation.
+        """
+        self._round_trip = round_trip
         self._adapter_cache = _PydanticTypeAdapterCache(
             _PYDANTIC_CACHE_MAX_SIZE
         )
@@ -47,7 +53,9 @@ class PydanticSerializer(Serializer):
         Serialize a Pydantic object to a JSON object (dict, list, None, etc.).
         """
 
-        return self._get_adapter(typ).dump_python(obj, mode="json")
+        return self._get_adapter(typ).dump_python(
+            obj, mode="json", round_trip=self._round_trip
+        )
 
     def deserialize(self, obj: object, typ: object) -> object:
         """
