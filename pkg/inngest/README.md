@@ -40,6 +40,12 @@ Python 3.10 is the minimum version we support.
 
 [Quick start guide](https://www.inngest.com/docs/getting-started/quick-start/python)
 
+If a step returns a model containing Pydantic `Json[T]` fields, configure the
+client with `serializer=inngest.PydanticSerializer(round_trip=True)` and pass
+the model as the step's `output_type`. This preserves JSON-encoded fields for
+replay in newly saved step results. Pydantic omits computed fields in round-trip
+mode; leaving the option off keeps the existing output format.
+
 ## Examples
 
 > 💡 You can mix `async` and non-`async` functions in the same app!
