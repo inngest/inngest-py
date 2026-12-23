@@ -165,7 +165,12 @@ class FakeAPI:
         raise AssertionError(f"unexpected request {key}")
 
     def _create(self, body: dict[str, typing.Any]) -> httpx.Response:
-        resources = {"vcpu": body.get("vcpu"), "memoryMb": body.get("memoryMb")}
+        # Without a size, the API picks the plan's default: 2 vCPUs and 2048
+        # MiB on a paid plan.
+        resources = {
+            "vcpu": body.get("vcpu", 2),
+            "memoryMb": body.get("memoryMb", 2048),
+        }
         if "snapshotId" in body:
             snapshot = self.snapshots.get(body["snapshotId"])
             if snapshot is None:

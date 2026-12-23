@@ -16,7 +16,8 @@ from .errors import SandboxValidationError
         ({"name": "x" * 256}, "must not exceed 255 characters"),
         ({"name": " job"}, "leading or trailing whitespace"),
         ({"name": "job\n1"}, "control characters"),
-        ({"vcpu": None}, "vcpu is required"),
+        ({"vcpu": None}, "vcpu and memory_mb must be given together"),
+        ({"memory_mb": None}, "vcpu and memory_mb must be given together"),
         ({"memory_mb": 0}, "memory_mb must be a positive"),
         ({"vcpu": True}, "vcpu must be a positive"),
         ({"environment": {"A=B": "x"}}, "must not contain '='"),
@@ -77,6 +78,15 @@ def test_create_body() -> None:
         "environment": {"A": "1"},
         "secrets": ["OPENAI_API_KEY"],
     }
+    # Omitting the size lets the API pick the plan's default.
+    assert validation.create_body(
+        name="job",
+        vcpu=None,
+        memory_mb=None,
+        environment=None,
+        secrets=None,
+        snapshot_id=None,
+    ) == {"name": "job"}
     assert validation.create_body(
         name="clone",
         vcpu=None,

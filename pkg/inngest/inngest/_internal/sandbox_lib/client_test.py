@@ -153,6 +153,24 @@ def test_lifecycle(is_sync: bool) -> None:
     asyncio.run(check())
 
 
+@pytest.mark.parametrize("is_sync", [False, True])
+def test_create_without_size_lets_the_api_pick(is_sync: bool) -> None:
+    fake = FakeAPI()
+    api = sandboxes(fake, is_sync)
+
+    async def check() -> None:
+        await resolve(api.create(name="a"))
+        assert fake.last("POST /v2/sandboxes").json == {"name": "a"}
+
+        with pytest.raises(SandboxValidationError, match="given together"):
+            await resolve(api.create(name="b", vcpu=1))
+        with pytest.raises(SandboxValidationError, match="given together"):
+            await resolve(api.create(name="b", memory_mb=1024))
+        assert fake.count("POST /v2/sandboxes") == 1
+
+    asyncio.run(check())
+
+
 def test_unnamed_snapshot_sends_no_body() -> None:
     fake = FakeAPI()
     sb = fake.client().sandboxes_sync.create(name="a", vcpu=1, memory_mb=1024)
