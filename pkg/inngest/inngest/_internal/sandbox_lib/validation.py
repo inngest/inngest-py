@@ -302,20 +302,25 @@ def create_body(
         body["snapshotId"] = validate_uuid(snapshot_id, "snapshot_id")
         return body
 
-    for field, value in (("vcpu", vcpu), ("memory_mb", memory_mb)):
-        if value is None:
-            raise SandboxValidationError(f"{field} is required")
-        if (
-            not isinstance(value, int)
-            or isinstance(value, bool)
-            or value <= 0
-            or value > 0xFFFFFFFF
-        ):
-            raise SandboxValidationError(
-                f"{field} must be a positive 32-bit integer"
-            )
-    body["vcpu"] = vcpu
-    body["memoryMb"] = memory_mb
+    # Omitting both lets the API pick the largest default size the plan
+    # allows.
+    if (vcpu is None) != (memory_mb is None):
+        raise SandboxValidationError(
+            "vcpu and memory_mb must be given together or both omitted"
+        )
+    if vcpu is not None:
+        for field, value in (("vcpu", vcpu), ("memory_mb", memory_mb)):
+            if (
+                not isinstance(value, int)
+                or isinstance(value, bool)
+                or value <= 0
+                or value > 0xFFFFFFFF
+            ):
+                raise SandboxValidationError(
+                    f"{field} must be a positive 32-bit integer"
+                )
+        body["vcpu"] = vcpu
+        body["memoryMb"] = memory_mb
     if image is not None:
         body["image"] = validate_image(image)
 

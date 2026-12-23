@@ -61,8 +61,8 @@ class Group:
         ----
             group_id: Durable ID for the group and its create step.
             name: Defaults to a name no other run shares.
-            vcpu: Defaults to 2.
-            memory_mb: Defaults to 2048.
+            vcpu: vCPUs. Omit both vcpu and memory_mb for the largest default your plan allows: 2 vCPUs and 2048 MiB on paid plans, 1 vCPU and 1024 MiB on the free plan. Given alone, memory_mb defaults to 2048.
+            memory_mb: Memory in MiB. Given alone, vcpu defaults to 2.
             environment: Environment inherited by commands and processes.
             secrets: Workspace secret names, each injected under the same environment variable name.
             image: Published image to start from: image.inngest("base") (the default), image.custom(ref), or a reference like "my-image:v1". Resolved once when the sandbox is created.
@@ -177,8 +177,8 @@ class GroupSync:
         ----
             group_id: Durable ID for the group and its create step.
             name: Defaults to a name no other run shares.
-            vcpu: Defaults to 2.
-            memory_mb: Defaults to 2048.
+            vcpu: vCPUs. Omit both vcpu and memory_mb for the largest default your plan allows: 2 vCPUs and 2048 MiB on paid plans, 1 vCPU and 1024 MiB on the free plan. Given alone, memory_mb defaults to 2048.
+            memory_mb: Memory in MiB. Given alone, vcpu defaults to 2.
             environment: Environment inherited by commands and processes.
             secrets: Workspace secret names, each injected under the same environment variable name.
             image: Published image to start from: image.inngest("base") (the default), image.custom(ref), or a reference like "my-image:v1". Resolved once when the sandbox is created.

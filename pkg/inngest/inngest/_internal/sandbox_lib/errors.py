@@ -63,6 +63,7 @@ class SandboxErrorCode(str, enum.Enum):
     PROCESS_NOT_FOUND = "sandbox_process_not_found"
     PROCESS_OUTPUT_NOT_RETAINED = "sandbox_process_output_not_retained"
     PROCESS_WAIT_TIMED_OUT = "sandbox_process_wait_timed_out"
+    SIZE_LIMIT_EXCEEDED = "sandbox_size_limit_exceeded"
     SNAPSHOT_LIMIT_EXCEEDED = "sandbox_snapshot_limit_exceeded"
     SNAPSHOT_NAME_TAKEN = "sandbox_snapshot_name_taken"
     SNAPSHOT_NOT_FOUND = "sandbox_snapshot_not_found"

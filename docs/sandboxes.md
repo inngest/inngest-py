@@ -31,13 +31,13 @@ async def run_tests(ctx: inngest.Context) -> int:
 
 Synchronous functions use `with` instead of `async with` and drop `await`.
 
-Every operation is a step with the ID you pass, so a replay reuses the recorded result instead of calling the API again. Step `build` creates the sandbox and `build:destroy` destroys it. The defaults are a name no other run shares, `f"{run_id}-build"`, and 2 vCPUs with 2048 MiB.
+Every operation is a step with the ID you pass, so a replay reuses the recorded result instead of calling the API again. Step `build` creates the sandbox and `build:destroy` destroys it. The default name is one no other run shares, `f"{run_id}-build"`. Omit both `vcpu` and `memory_mb` for the largest default your plan allows: 2 vCPUs with 2048 MiB on paid plans, 1 vCPU with 1024 MiB on the free plan. If you pass only one, the other defaults to 2 vCPUs or 2048 MiB. A size larger than your plan allows fails with `sandbox_size_limit_exceeded`.
 
 The block destroys the sandbox whenever it ends, including when it raises. A retry couldn't use the destroyed sandbox, so after that, an error the function raises is final and isn't retried. A step that fails later still retries as usual. If the destroy fails for good, it is logged and doesn't change the run's result.
 
 A run that is cancelled or times out inside the block doesn't reach the destroy, so the sandbox runs until its own runtime limit stops it.
 
-`ctx.step.sandbox` is the low-level API. Its `create` needs a stable, job-specific name and a size, and you destroy the sandbox yourself:
+`ctx.step.sandbox` is the low-level API. Its `create` needs a stable, job-specific name, takes `vcpu` and `memory_mb` together or neither, and you destroy the sandbox yourself:
 
 ```python
 sandbox = await ctx.step.sandbox.create(

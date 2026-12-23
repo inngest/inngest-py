@@ -28,6 +28,9 @@ if typing.TYPE_CHECKING:
 
     from inngest._internal.step_lib import StepSync
 
+# A group sandbox given only one of vcpu and memory_mb fills in the other, as
+# 0.5.21 did, so a run that created its sandbox on 0.5.21 replays the same
+# request.
 _DEFAULT_VCPU: typing.Final = 2
 _DEFAULT_MEMORY_MB: typing.Final = 2048
 _MAX_NAME_CHARACTERS: typing.Final = 255
@@ -97,6 +100,19 @@ class DurableSandboxToolsSync:
         step_id: str,
         *,
         name: str,
+        environment: typing.Mapping[str, str] | None = None,
+        secrets: typing.Sequence[str] | None = None,
+        image: str | SandboxImage | None = None,
+        running_timeout: int | datetime.timedelta | None = None,
+        wait: bool = True,
+    ) -> DurableSandboxSync: ...
+
+    @typing.overload
+    def create(
+        self,
+        step_id: str,
+        *,
+        name: str,
         snapshot_id: str,
         running_timeout: int | datetime.timedelta | None = None,
         wait: bool = True,
@@ -128,8 +144,8 @@ class DurableSandboxToolsSync:
         ----
             step_id: Durable step ID.
             name: Stable identity for an active sandbox. Up to 255 characters.
-            vcpu: vCPUs for a fresh sandbox.
-            memory_mb: Memory for a fresh sandbox.
+            vcpu: vCPUs for a fresh sandbox. Give it with memory_mb, or omit both for the largest default your plan allows: 2 vCPUs and 2048 MiB on paid plans, 1 vCPU and 1024 MiB on the free plan.
+            memory_mb: Memory in MiB for a fresh sandbox. Give it with vcpu, or omit both.
             environment: Environment inherited by commands and processes.
             secrets: Workspace secret names, each injected under the same environment variable name.
             image: Published image to start from: image.inngest("base") (the default), image.custom(ref), or a reference like "my-image:v1". Resolved once when the sandbox is created.
@@ -767,8 +783,9 @@ class GroupSandboxSync:
             run_id = run.ctx.run_id if run is not None else ""
             name = default_name(run_id, step_id)
 
+        # Omitting both lets the API pick the plan's default size.
         vcpu, memory_mb = self._vcpu, self._memory_mb
-        if self._snapshot_id is None:
+        if self._snapshot_id is None and (vcpu is None) != (memory_mb is None):
             vcpu = _DEFAULT_VCPU if vcpu is None else vcpu
             memory_mb = _DEFAULT_MEMORY_MB if memory_mb is None else memory_mb
 

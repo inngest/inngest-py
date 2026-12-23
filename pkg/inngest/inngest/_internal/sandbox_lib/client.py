@@ -172,6 +172,18 @@ class Sandboxes:
         self,
         *,
         name: str,
+        environment: typing.Mapping[str, str] | None = None,
+        secrets: typing.Sequence[str] | None = None,
+        image: str | SandboxImage | None = None,
+        running_timeout: int | datetime.timedelta | None = None,
+        wait: bool = True,
+    ) -> CreateSandbox: ...
+
+    @typing.overload
+    def create(
+        self,
+        *,
+        name: str,
         snapshot_id: str,
         running_timeout: int | datetime.timedelta | None = None,
         wait: bool = True,
@@ -203,8 +215,8 @@ class Sandboxes:
         Args:
         ----
             name: Stable identity for an active sandbox. Up to 255 characters.
-            vcpu: vCPUs for a fresh sandbox.
-            memory_mb: Memory for a fresh sandbox.
+            vcpu: vCPUs for a fresh sandbox. Give it with memory_mb, or omit both for the largest default your plan allows: 2 vCPUs and 2048 MiB on paid plans, 1 vCPU and 1024 MiB on the free plan.
+            memory_mb: Memory in MiB for a fresh sandbox. Give it with vcpu, or omit both.
             environment: Environment inherited by commands and processes.
             secrets: Workspace secret names, each injected under the same environment variable name.
             image: Published image to start from: image.inngest("base") (the default), image.custom(ref), or a reference like "my-image:v1". Resolved once when the sandbox is created.

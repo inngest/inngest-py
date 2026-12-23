@@ -442,11 +442,8 @@ def test_group_sandbox_destroys_after_success(is_sync: bool) -> None:
     create = h.step(fn)
     assert create["id"] == hid("box")
     assert create["opts"] == {"span": span}
-    assert h.fake.last("POST /v2/sandboxes").json == {
-        "name": f"{RUN_ID}-box",
-        "vcpu": 2,
-        "memoryMb": 2048,
-    }
+    # No size, so the API picks the largest default the plan allows.
+    assert h.fake.last("POST /v2/sandboxes").json == {"name": f"{RUN_ID}-box"}
 
     # A step inside the block interrupts it; that must not destroy.
     run = h.step(fn)
@@ -461,6 +458,36 @@ def test_group_sandbox_destroys_after_success(is_sync: bool) -> None:
     response, output = h.request(fn)
     assert (response.status_code, output) == (200, 3)
     assert h.fake.count("DELETE /v2/sandboxes/{id}") == 1
+
+
+@pytest.mark.parametrize("is_sync", [False, True])
+@pytest.mark.parametrize(
+    ("options", "size"),
+    [
+        ({"vcpu": 4, "memory_mb": 8192}, {"vcpu": 4, "memoryMb": 8192}),
+        # One half fills the other in, as 0.5.21 did, so its runs replay.
+        ({"vcpu": 4}, {"vcpu": 4, "memoryMb": 2048}),
+        ({"memory_mb": 4096}, {"vcpu": 2, "memoryMb": 4096}),
+    ],
+)
+def test_group_sandbox_sends_given_size(
+    is_sync: bool, options: dict[str, int], size: dict[str, int]
+) -> None:
+    h = Harness()
+
+    async def async_fn(ctx: inngest.Context) -> None:
+        async with ctx.group.sandbox("box", **options):  # type: ignore[arg-type]
+            pass
+
+    def sync_fn(ctx: inngest.ContextSync) -> None:
+        with ctx.group.sandbox("box", **options):  # type: ignore[arg-type]
+            pass
+
+    h.step(h.function(async_fn, sync_fn, is_sync))
+    assert h.fake.last("POST /v2/sandboxes").json == {
+        "name": f"{RUN_ID}-box",
+        **size,
+    }
 
 
 def _raise_value_error() -> None:
@@ -558,8 +585,8 @@ def test_other_errors_with_is_retriable_still_retry() -> None:
 @pytest.mark.parametrize(
     "options",
     [
-        {"vcpu": 0},
-        {"memory_mb": 0},
+        {"vcpu": 0, "memory_mb": 1024},
+        {"vcpu": 1, "memory_mb": 0},
         # A snapshot sets the resources.
         {"snapshot_id": "0b9f6a52-8d0c-4c0e-9a3e-2f4f3b8e7d61", "vcpu": 2},
     ],
