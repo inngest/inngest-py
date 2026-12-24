@@ -12,6 +12,7 @@ from inngest._internal import (
     types,
 )
 from inngest._internal.execution_lib import BaseExecution, BaseExecutionSync
+from inngest._internal.step_lib.base import Output
 
 from .models import (
     CallResult,
@@ -26,6 +27,22 @@ from .models import (
 
 if typing.TYPE_CHECKING:
     from inngest._internal import client_lib, function, middleware_lib, net
+
+
+def _prepare_step(
+    step_info: step_lib.StepInfo,
+    memo: Output | types.EmptySentinel,
+    target_hashed_id: str | None,
+    build_opts: typing.Callable[[], dict[str, object]] | None,
+) -> None:
+    # An invoke only needs a payload when the executor will report it as new.
+    if (
+        build_opts is not None
+        and isinstance(memo, types.EmptySentinel)
+        and target_hashed_id in (None, step_info.id)
+    ):
+        step_info.opts = build_opts()
+    run_context.prepare_step(step_info)
 
 
 class ExecutionV0(BaseExecution):
@@ -67,14 +84,15 @@ class ExecutionV0(BaseExecution):
     async def report_step(
         self,
         step_info: step_lib.StepInfo,
+        *,
+        build_opts: typing.Callable[[], dict[str, object]] | None = None,
     ) -> ReportedStep:
-        run_context.prepare_step(step_info)
+        memo = self._memos.pop(step_info.id)
+        _prepare_step(step_info, memo, self._target_hashed_id, build_opts)
         step_signal = asyncio.Future[ReportedStep]()
 
         step = ReportedStep(step_signal, step_info)
         await step.release()
-
-        memo = self._memos.pop(step.info.id)
 
         # If there are no more memos then all future code is new.
         if self._memos.size == 0:
@@ -223,11 +241,12 @@ class ExecutionV0Sync(BaseExecutionSync):
     def report_step(
         self,
         step_info: step_lib.StepInfo,
+        *,
+        build_opts: typing.Callable[[], dict[str, object]] | None = None,
     ) -> ReportedStepSync:
-        run_context.prepare_step(step_info)
+        memo = self._memos.pop(step_info.id)
+        _prepare_step(step_info, memo, self._target_hashed_id, build_opts)
         step = ReportedStepSync(step_info)
-
-        memo = self._memos.pop(step.info.id)
 
         # If there are no more memos then all future code is new.
         if self._memos.size == 0:

@@ -126,36 +126,24 @@ class Step(base.StepBase):
 
         parsed_step_id = self._parse_step_id(step_id)
 
-        timeout_str = transforms.to_maybe_duration_str(timeout)
-        if isinstance(timeout_str, Exception):
-            raise timeout_str
-
-        # Invokes bypass client.send: stamp_meta validates and normalizes their
-        # metadata here, immediately before constructing the outgoing payload.
-        opts = base.InvokeOpts(
-            function_id=f"{app_id}-{function_id}",
-            payload=base.InvokeOptsPayload(
-                data=data,
-                v=v,
-                meta=sessions.stamp_meta(
-                    meta, inherited_sessions=run_context.get_sessions()
-                ),
-            ),
-            timeout=timeout_str,
-        ).to_dict()
-        if isinstance(opts, Exception):
-            raise opts
-
         step_info = base.StepInfo(
             display_name=parsed_step_id.user_facing,
             id=parsed_step_id.hashed,
             name=parsed_step_id.user_facing,
             op=server_lib.Opcode.INVOKE,
-            opts=opts,
             userland=parsed_step_id.userland_info(),
         )
 
-        async with await self._execution.report_step(step_info) as step:
+        async with await self._execution.report_step(
+            step_info,
+            build_opts=lambda: self._build_invoke_opts(
+                function_id=f"{app_id}-{function_id}",
+                data=data,
+                timeout=timeout,
+                v=v,
+                meta=meta,
+            ),
+        ) as step:
             if step.skip:
                 raise base.SkipInterrupt(parsed_step_id.user_facing)
             if step.error is not None:

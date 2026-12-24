@@ -42,7 +42,7 @@ Only the client instance serving the run automatically inherits its sessions. Se
 
 Set defaults before parallel work, for example `ctx.sessions["user"] = user_id`. Use `meta.sessions` for overrides specific to one child. Context sessions are also mutable in the TypeScript SDK.
 
-Known limitation: [invalid session metadata can break replay of a completed invoke](session-invoke-replay.md). Valid, deterministic metadata is unaffected.
+Invokes validate session metadata when preparing a new child invocation. A replay of a completed invoke reuses the saved result or error, even if the current metadata is invalid.
 
 ## Override inherited sessions
 
