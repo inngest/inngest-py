@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import collections
 import dataclasses
 import typing
 import unittest.mock
@@ -8,6 +9,8 @@ import unittest.mock
 import inngest
 from inngest._internal import (
     async_lib,
+    comm_lib,
+    errors,
     execution_lib,
     middleware_lib,
     net,
@@ -47,14 +50,13 @@ def trigger(
         step_stubs = {}
 
     timings = net.ServerTimings()
-    stack: list[str] = []
-    steps: dict[str, object] = {}
     planned = set[str]()
-    attempt = 0
 
-    max_attempt = 4
+    max_retries = 4
     if fn._opts.retries is not None:
-        max_attempt = fn._opts.retries
+        max_retries = fn._opts.retries
+
+    run = _RunState(max_retries)
 
     while True:
         step_id: str | None = None
@@ -64,14 +66,14 @@ def trigger(
         logger = unittest.mock.Mock()
         request = server_lib.ServerRequest(
             ctx=server_lib.ServerRequestCtx(
-                attempt=attempt,
+                attempt=run.retries[step_id],
                 disable_immediate_execution=True,
                 run_id="test",
-                stack=server_lib.ServerRequestCtxStack(stack=stack),
+                stack=server_lib.ServerRequestCtxStack(stack=run.stack),
             ),
             event=event[0],
             events=event,
-            steps=steps,
+            steps=run.steps,
             use_api=False,
         )
         middleware = middleware_lib.MiddlewareManager.from_client(
@@ -80,7 +82,7 @@ def trigger(
             timings,
         )
 
-        memos = step_lib.StepMemos.from_raw(steps)
+        memos = step_lib.StepMemos.from_raw(run.steps)
 
         ctx: execution_lib.Context | execution_lib.ContextSync
         if fn.is_handler_async:
@@ -153,14 +155,13 @@ def trigger(
             )
 
         if res.error:
-            if attempt >= max_attempt:
+            if res.final or not run.use_retry(step_id, res.error):
                 return _Result(
                     error=res.error,
                     output=None,
                     status=Status.FAILED,
                 )
 
-            attempt += 1
             continue
 
         if res.multi:
@@ -170,14 +171,15 @@ def trigger(
                     continue
 
                 if step.error:
-                    if attempt >= max_attempt:
-                        return _Result(
-                            error=step.error,
-                            output=None,
-                            status=Status.FAILED,
+                    if not run.use_retry(step.step.id, step.error):
+                        # The step failed for good, so raise its error in the
+                        # function, which can handle it
+                        err = comm_lib.ErrorData.from_error(step.error)
+                        run.complete_step(
+                            step.step.id,
+                            {"error": err.model_dump(mode="json")},
                         )
 
-                    attempt += 1
                     continue
 
                 if step.step.display_name in step_stubs:
@@ -185,18 +187,15 @@ def trigger(
                     if stub is Timeout:
                         stub = None
 
-                    steps[step.step.id] = stub
-                    stack.append(step.step.id)
+                    run.complete_step(step.step.id, stub)
                     continue
 
                 if step.step.op is server_lib.Opcode.PLANNED:
                     planned.add(step.step.id)
                 elif step.step.op is server_lib.Opcode.SLEEP:
-                    steps[step.step.id] = None
-                    stack.append(step.step.id)
+                    run.complete_step(step.step.id, None)
                 elif step.step.op is server_lib.Opcode.STEP_RUN:
-                    steps[step.step.id] = step.output
-                    stack.append(step.step.id)
+                    run.complete_step(step.step.id, step.output)
                 else:
                     raise UnstubbedStepError(step.step.display_name)
 
@@ -207,6 +206,42 @@ def trigger(
             output=res.output,
             status=Status.COMPLETED,
         )
+
+
+class _RunState:
+    """
+    What a run has done so far.
+    """
+
+    def __init__(self, max_retries: int) -> None:
+        # Hashed IDs of completed steps, in order, and their memoized results
+        self.stack: list[str] = []
+        self.steps: dict[str, object] = {}
+
+        # Retries used, by hashed step ID. Each step has its own, and so does
+        # the code outside of steps (its key is None).
+        self.retries: collections.Counter[str | None] = collections.Counter()
+        self._max_retries = max_retries
+
+    def use_retry(self, step_id: str | None, err: Exception) -> bool:
+        """
+        Use up a retry. Returns false if the error is final.
+        """
+
+        if not errors.is_retriable(err):
+            return False
+        if self.retries[step_id] >= self._max_retries:
+            return False
+
+        self.retries[step_id] += 1
+        return True
+
+    def complete_step(self, step_id: str, memo: object) -> None:
+        self.steps[step_id] = memo
+        self.stack.append(step_id)
+
+        # The code after this step gets a fresh set of retries
+        self.retries[None] = 0
 
 
 @dataclasses.dataclass
