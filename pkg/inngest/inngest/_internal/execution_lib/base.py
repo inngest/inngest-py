@@ -29,6 +29,8 @@ class BaseExecution(typing.Protocol):
     async def report_step(
         self,
         step_info: step_lib.StepInfo,
+        *,
+        build_opts: typing.Callable[[], dict[str, object]] | None = None,
     ) -> ReportedStep: ...
 
     async def run(
@@ -56,6 +58,8 @@ class BaseExecutionSync(typing.Protocol):
     def report_step(
         self,
         step_info: step_lib.StepInfo,
+        *,
+        build_opts: typing.Callable[[], dict[str, object]] | None = None,
     ) -> ReportedStepSync: ...
 
     def run(

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import dataclasses
+import datetime
 import threading
 import typing
 
@@ -9,6 +10,7 @@ import pydantic
 from inngest._internal import (
     client_lib,
     middleware_lib,
+    run_context,
     server_lib,
     sessions,
     transforms,
@@ -128,6 +130,34 @@ class StepBase:
             user_facing=step_id,
             index=(id_count - 1) if id_count > 1 else None,
         )
+
+    def _build_invoke_opts(
+        self,
+        *,
+        function_id: str,
+        data: typing.Mapping[str, object] | None,
+        timeout: int | datetime.timedelta | None,
+        v: str | None,
+        meta: sessions.EventMeta | None,
+    ) -> dict[str, object]:
+        timeout_str = transforms.to_maybe_duration_str(timeout)
+        if isinstance(timeout_str, Exception):
+            raise timeout_str
+
+        opts = InvokeOpts(
+            function_id=function_id,
+            payload=InvokeOptsPayload(
+                data=data,
+                v=v,
+                meta=sessions.stamp_meta(
+                    meta, inherited_sessions=run_context.get_sessions()
+                ),
+            ),
+            timeout=timeout_str,
+        ).to_dict()
+        if isinstance(opts, Exception):
+            raise opts
+        return opts
 
 
 @dataclasses.dataclass
