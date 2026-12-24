@@ -34,6 +34,33 @@ class TestTriggerAsync(unittest.TestCase):
         assert res.status is mocked.Status.COMPLETED
         assert res.output == ("a", "b")
 
+    def test_parallel_steps_do_not_share_retries(self) -> None:
+        attempts: list[tuple[str, int]] = []
+
+        @client.create_function(
+            fn_id="test",
+            retries=1,
+            trigger=inngest.TriggerEvent(event="test"),
+        )
+        async def fn(ctx: inngest.Context) -> tuple[str, ...]:
+            async def flaky(value: str) -> str:
+                attempts.append((value, ctx.attempt))
+                if ctx.attempt == 0:
+                    raise Exception("oh no")
+                return value
+
+            return await ctx.group.parallel(
+                (
+                    lambda: ctx.step.run("a", flaky, "a"),
+                    lambda: ctx.step.run("b", flaky, "b"),
+                )
+            )
+
+        res = mocked.trigger(fn, inngest.Event(name="test"), client_mock)
+        assert res.status is mocked.Status.COMPLETED
+        assert res.output == ("a", "b")
+        assert sorted(attempts) == [("a", 0), ("a", 1), ("b", 0), ("b", 1)]
+
 
 class TestTriggerSync(unittest.TestCase):
     def test_no_steps(self) -> None:
@@ -288,3 +315,178 @@ class TestTriggerSync(unittest.TestCase):
         assert res.output is None
         assert isinstance(res.error, Exception)
         assert str(res.error) == "oh no"
+
+    def test_steps_do_not_share_retries(self) -> None:
+        attempts: list[tuple[str, int]] = []
+
+        @client.create_function(
+            fn_id="test",
+            retries=1,
+            trigger=inngest.TriggerEvent(event="test"),
+        )
+        def fn(ctx: inngest.ContextSync) -> str:
+            def flaky(name: str) -> str:
+                attempts.append((name, ctx.attempt))
+                if ctx.attempt == 0:
+                    raise Exception("oh no")
+                return name
+
+            return ctx.step.run("a", flaky, "a") + ctx.step.run("b", flaky, "b")
+
+        res = mocked.trigger(fn, inngest.Event(name="test"), client_mock)
+        assert res.status is mocked.Status.COMPLETED
+        assert res.output == "ab"
+        assert attempts == [("a", 0), ("a", 1), ("b", 0), ("b", 1)]
+
+    def test_code_after_a_step_gets_its_own_retries(self) -> None:
+        failed = set[str]()
+
+        @client.create_function(
+            fn_id="test",
+            retries=1,
+            trigger=inngest.TriggerEvent(event="test"),
+        )
+        def fn(ctx: inngest.ContextSync) -> str:
+            def fail_once(name: str) -> None:
+                if name not in failed:
+                    failed.add(name)
+                    raise Exception("oh no")
+
+            fail_once("before")
+            output = ctx.step.run("a", lambda: "hi")
+            fail_once("after")
+            return output
+
+        res = mocked.trigger(fn, inngest.Event(name="test"), client_mock)
+        assert res.status is mocked.Status.COMPLETED
+        assert res.output == "hi"
+
+    def test_catch_failed_step(self) -> None:
+        counter = 0
+
+        @client.create_function(
+            fn_id="test",
+            retries=1,
+            trigger=inngest.TriggerEvent(event="test"),
+        )
+        def fn(ctx: inngest.ContextSync) -> str:
+            def primary() -> str:
+                nonlocal counter
+                counter += 1
+                raise ValueError("oh no")
+
+            try:
+                return ctx.step.run("primary", primary)
+            except inngest.StepError as err:
+                assert err.name == "ValueError"
+                assert err.message == "oh no"
+                return ctx.step.run("backup", lambda: "backup")
+
+        res = mocked.trigger(fn, inngest.Event(name="test"), client_mock)
+        assert res.status is mocked.Status.COMPLETED
+        assert res.output == "backup"
+        assert counter == 2
+
+    def test_catch_failed_parallel_step(self) -> None:
+        calls: list[str] = []
+
+        @client.create_function(
+            fn_id="test",
+            retries=1,
+            trigger=inngest.TriggerEvent(event="test"),
+        )
+        def fn(ctx: inngest.ContextSync) -> tuple[str, ...] | str:
+            def bad() -> str:
+                calls.append("bad")
+                raise Exception("oh no")
+
+            def flaky() -> str:
+                calls.append("flaky")
+                if ctx.attempt == 0:
+                    raise Exception("oh no")
+                return "flaky"
+
+            try:
+                return ctx.group.parallel(
+                    (
+                        lambda: ctx.step.run("bad", bad),
+                        lambda: ctx.step.run("flaky", flaky),
+                    )
+                )
+            except inngest.StepError:
+                return ctx.step.run("backup", lambda: "backup")
+
+        # The error waits for the other parallel step, including its retry
+        res = mocked.trigger(fn, inngest.Event(name="test"), client_mock)
+        assert res.status is mocked.Status.COMPLETED
+        assert res.output == "backup"
+        assert calls == ["bad", "flaky", "bad", "flaky"]
+
+    def test_retry_targets_the_failed_step(self) -> None:
+        def attempts_with(err: Exception) -> list[int]:
+            attempts: list[int] = []
+
+            @client.create_function(
+                fn_id="test",
+                retries=1,
+                trigger=inngest.TriggerEvent(event="test"),
+            )
+            def fn(ctx: inngest.ContextSync) -> str:
+                attempts.append(ctx.attempt)
+
+                def flaky() -> str:
+                    if ctx.attempt == 0:
+                        raise err
+                    return "hi"
+
+                return ctx.step.run("a", flaky)
+
+            res = mocked.trigger(fn, inngest.Event(name="test"), client_mock)
+            assert res.status is mocked.Status.COMPLETED
+            return attempts
+
+        # Plan the step, run it, retry it, then finish the function
+        assert attempts_with(Exception("oh no")) == [0, 0, 1, 0]
+        assert attempts_with(inngest.RetryAfterError("oh no", 1000)) == [
+            0,
+            0,
+            1,
+            0,
+        ]
+
+    def test_non_retriable_error_in_step(self) -> None:
+        counter = 0
+
+        @client.create_function(
+            fn_id="test",
+            trigger=inngest.TriggerEvent(event="test"),
+        )
+        def fn(ctx: inngest.ContextSync) -> None:
+            def a() -> None:
+                nonlocal counter
+                counter += 1
+                raise inngest.NonRetriableError("oh no")
+
+            ctx.step.run("a", a)
+
+        res = mocked.trigger(fn, inngest.Event(name="test"), client_mock)
+        assert res.status is mocked.Status.FAILED
+        assert isinstance(res.error, inngest.NonRetriableError)
+        assert counter == 1
+
+    def test_non_retriable_error_in_fn(self) -> None:
+        counter = 0
+
+        @client.create_function(
+            fn_id="test",
+            trigger=inngest.TriggerEvent(event="test"),
+        )
+        def fn(ctx: inngest.ContextSync) -> None:
+            nonlocal counter
+            counter += 1
+            raise inngest.NonRetriableError("oh no")
+
+        res = mocked.trigger(fn, inngest.Event(name="test"), client_mock)
+        assert res.status is mocked.Status.FAILED
+        assert isinstance(res.error, inngest.NonRetriableError)
+        assert counter == 1
