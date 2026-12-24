@@ -50,8 +50,6 @@ def trigger(
         step_stubs = {}
 
     timings = net.ServerTimings()
-    planned = set[str]()
-
     max_retries = 4
     if fn._opts.retries is not None:
         max_retries = fn._opts.retries
@@ -59,9 +57,7 @@ def trigger(
     run = _RunState(max_retries)
 
     while True:
-        step_id: str | None = None
-        if len(planned) > 0:
-            step_id = planned.pop()
+        step_id = run.next_target()
 
         logger = unittest.mock.Mock()
         request = server_lib.ServerRequest(
@@ -172,14 +168,7 @@ def trigger(
 
                 if step.error:
                     if not run.use_retry(step.step.id, step.error):
-                        # The step failed for good, so raise its error in the
-                        # function, which can handle it
-                        err = comm_lib.ErrorData.from_error(step.error)
-                        run.complete_step(
-                            step.step.id,
-                            {"error": err.model_dump(mode="json")},
-                        )
-
+                        run.fail_step(step.step.id, step.error)
                     continue
 
                 if step.step.display_name in step_stubs:
@@ -191,7 +180,7 @@ def trigger(
                     continue
 
                 if step.step.op is server_lib.Opcode.PLANNED:
-                    planned.add(step.step.id)
+                    run.plan_step(step.step.id)
                 elif step.step.op is server_lib.Opcode.SLEEP:
                     run.complete_step(step.step.id, None)
                 elif step.step.op is server_lib.Opcode.STEP_RUN:
@@ -210,7 +199,7 @@ def trigger(
 
 class _RunState:
     """
-    What a run has done so far.
+    What a run has done so far, and which steps it still has to run.
     """
 
     def __init__(self, max_retries: int) -> None:
@@ -223,6 +212,31 @@ class _RunState:
         self.retries: collections.Counter[str | None] = collections.Counter()
         self._max_retries = max_retries
 
+        # Hashed IDs of steps to run, in order
+        self._planned: list[str] = []
+
+        # Steps that failed for good, and their memoized errors
+        self._failed: dict[str, object] = {}
+
+    def plan_step(self, step_id: str) -> None:
+        if step_id not in self._planned:
+            self._planned.append(step_id)
+
+    def next_target(self) -> str | None:
+        """
+        Get the step to run next. Returns None when it's the function's turn.
+        """
+
+        if self._planned:
+            return self._planned.pop(0)
+
+        # Every planned step is done, so the function can now see their errors.
+        # Any earlier, one parallel step's error would hide the others.
+        for step_id, memo in self._failed.items():
+            self.complete_step(step_id, memo)
+        self._failed.clear()
+        return None
+
     def use_retry(self, step_id: str | None, err: Exception) -> bool:
         """
         Use up a retry. Returns false if the error is final.
@@ -234,7 +248,13 @@ class _RunState:
             return False
 
         self.retries[step_id] += 1
+        if step_id is not None:
+            self.plan_step(step_id)
         return True
+
+    def fail_step(self, step_id: str, err: Exception) -> None:
+        data = comm_lib.ErrorData.from_error(err)
+        self._failed[step_id] = {"error": data.model_dump(mode="json")}
 
     def complete_step(self, step_id: str, memo: object) -> None:
         self.steps[step_id] = memo
