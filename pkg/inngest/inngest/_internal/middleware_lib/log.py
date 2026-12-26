@@ -4,13 +4,14 @@ import typing
 
 from inngest._internal import (
     client_lib,
+    errors,
     execution_lib,
     function,
     log,
     step_lib,
 )
 
-from .middleware import MiddlewareSync
+from .middleware import MiddlewareSync, TransformOutputResult
 
 
 class LoggerMiddleware(MiddlewareSync):
@@ -33,3 +34,7 @@ class LoggerMiddleware(MiddlewareSync):
         if self._filtered_logger is None:
             self._filtered_logger = log.FilteredLogger(ctx.logger)
         ctx.logger = self._filtered_logger  # type: ignore
+
+    def transform_output(self, result: TransformOutputResult) -> None:
+        if result.error is not None and not errors.is_quiet(result.error):
+            self.client.logger.error(result.error, exc_info=result.error)
